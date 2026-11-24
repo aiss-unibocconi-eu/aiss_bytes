@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AISS Bytes Questions and Reactions</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script>
+/* ======================================================================
+   SETTINGS — the only part you need to edit.
+   API_URL: the "Web app URL" of the QUESTIONS sheet's script (it ends in /exec).
+   GLOSSARY_CSV: the Glossary tab of the same sheet, published as CSV
+     (File > Share > Publish to web > pick the Glossary tab > Comma-separated values).
+     Column A = term, column B = what it means. Leave it "" to hide the glossary.
+   ====================================================================== */
+var CONFIG = {
+  API_URL: "https://script.google.com/macros/s/AKfycbzRdq_o471jq7xJHW4iNCf2zwKCIpA6NmZbifUIHrVivwmbbKdHZxnFE2ivCJwRB68q/exec",
+  GLOSSARY_CSV: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSkj8ib0PohYj1FcHY-fosxcuCdLpd2j7NSxo8Tb8L0T-BZLKW-eKzWRW6tFeeT1xtx7sxDQ21A6aAl/pub?gid=1815763458&single=true&output=csv",
+  REFRESH_SECONDS: 6,   // how often the page checks for new questions
+  CONTACT: ""           // optional footer line
+};
+</script>
+<style>
+/* Same visual system as the "Bits before Bytes" promo, the sign-up page and the
+   schedule: a pale blue-grey sheet, heavy grotesque headlines, mono labels over
+   thick rules, flat blue / navy / amber. Questions are set as chat bubbles. Light only. */
+:root {
+  --bg: #F2F4F8;
+  --surface: #FFFFFF;
+  --ink: #111A33;
+  --muted: #55607A;
+  --line: #C9D0DF;
+  --blue: #2343DD;
+  --navy: #12227A;
+  --amber: #F0A202;
+  --tint: #E3E8FB;
+  --amber-soft: #FDF0D2;
+  --amber-line: #F2C96B;
+  --blue-line: #B9C4F4;
+  --amber-dark: #D98F00;
+  --err: #B42318;
+  --live: #E0302B;
+  --agree: #148A6A;         /* teal green: sits with the blue and navy */
+  --agree-dark: #0F6E55;
+  --agree-soft: #E1F3EC;
+  --disagree: #D2493B;      /* warm red: sits with the amber */
+  --disagree-dark: #A93427;
+  --disagree-soft: #FBE8E4;
+  --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  color-scheme: light;
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.5; }
+.wrap { max-width: 56rem; margin-inline: auto; padding-inline: clamp(16px, 4vw, 40px); padding-block: 1.5rem 4rem; display: flex; flex-direction: column; gap: 2.5rem; }
+p, h1, h2, h3, ol, ul { margin: 0; }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+
+.label { font-family: var(--mono); font-weight: 400; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+.topline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1.5rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--line); }
+
+/* ---- hero: the seminar's name on one line, growing with the window ---- */
+.mark { font-family: var(--display); font-weight: 800; font-size: clamp(2.75rem, 17vw, 9.75rem); line-height: 0.9; letter-spacing: -0.03em; }
+.mark .b { color: var(--blue); }
+.mark .w { white-space: nowrap; }
+.mark .ch { display: inline-block; text-align: center; }
+.mark .ch.bit { opacity: 0.28; }
+.mark .ch.flip { color: var(--amber); }
+.tagline { margin-top: 1.4rem; font-size: clamp(1.125rem, 2.4vw, 1.5rem); line-height: 1.35; }
+.tagline strong { font-weight: 600; }
+
+/* ---- reaction: agree / disagree with the point being made ---- */
+.react { background: var(--surface); border: 2px solid var(--ink); padding: 1.1rem 1.25rem 1.2rem; display: flex; flex-direction: column; gap: 0.8rem; box-shadow: 6px 6px 0 var(--line); margin-bottom: 0.4rem; }
+.react h2 { font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1.15; }
+.react-sub { color: var(--muted); font-size: 0.9375rem; max-width: 60ch; }
+.react-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.vbtn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3.2rem; padding: 0.5rem 0.9rem; border: 2px solid; border-radius: 2px; cursor: pointer; font-family: var(--display); font-weight: 700; font-size: 1.1875rem; }
+.vbtn svg { flex: none; }
+.vbtn.agree { background: var(--agree-soft); border-color: var(--agree); color: var(--agree-dark); }
+.vbtn.disagree { background: var(--disagree-soft); border-color: var(--disagree); color: var(--disagree-dark); }
+.vbtn.agree:hover:not(.locked) { background: var(--agree); color: #FFFFFF; }
+.vbtn.disagree:hover:not(.locked) { background: var(--disagree); color: #FFFFFF; }
+.vbtn:active:not(.locked) { transform: translateY(2px); }
+.vbtn.locked { opacity: 0.38; cursor: not-allowed; }
+.vbtn.agree.chosen.locked { opacity: 1; background: var(--agree); color: #FFFFFF; }
+.vbtn.disagree.chosen.locked { opacity: 1; background: var(--disagree); color: #FFFFFF; }
+/* Same look as the question form's messages: the confirmation in ink, the wait in red. */
+.react-note { font-size: 0.9375rem; font-weight: 500; color: var(--ink); min-height: 1.4em; }
+.react-note .wait, .react-note.err { color: var(--err); }
+
+/* ---- ask box ---- */
+.ask { background: var(--surface); border: 2px solid var(--ink); padding: 1.1rem 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 1rem; box-shadow: 6px 6px 0 var(--blue); margin-bottom: 0.4rem; }
+.ask h2 { font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1.15; }
+.timing { display: flex; flex-direction: column; gap: 0.45rem; }
+.opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.opt { position: relative; display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.8rem 0.9rem; border: 2px solid var(--ink); border-radius: 2px; cursor: pointer; background: var(--bg); }
+.opt input { position: absolute; opacity: 0; pointer-events: none; }
+.opt .tick { flex: none; width: 1.1rem; height: 1.1rem; margin-top: 0.2rem; border: 2px solid var(--ink); border-radius: 50%; background: var(--surface); }
+.opt strong { display: block; font-family: var(--display); font-weight: 700; font-size: 1.125rem; line-height: 1.2; }
+.opt .sub { display: block; font-size: 0.875rem; color: var(--muted); margin-top: 0.15rem; }
+.opt.now { border-color: var(--blue); }
+.opt.end { border-color: var(--amber); }
+.opt.now.on { background: var(--blue); color: #FFFFFF; }
+.opt.now.on .sub { color: #FFFFFF; opacity: 0.88; }
+.opt.now.on .tick { border-color: #FFFFFF; background: #FFFFFF; box-shadow: inset 0 0 0 3px var(--blue); }
+.opt.end.on { background: var(--amber); color: var(--ink); }
+.opt.end.on .sub { color: var(--ink); opacity: 0.8; }
+.opt.end.on .tick { border-color: var(--ink); background: var(--ink); box-shadow: inset 0 0 0 3px var(--amber); }
+.ask.end { box-shadow: 6px 6px 0 var(--amber); }
+.opt:has(input:focus-visible) { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+.field { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.field textarea { font: inherit; color: inherit; font-size: 1.0625rem; padding: 0.7rem 0.85rem; border: 2px solid var(--ink); border-radius: 2px; background: var(--bg); width: 100%; min-width: 0; min-height: 7rem; resize: vertical; line-height: 1.45; }
+.field textarea:focus-visible { outline: 3px solid var(--amber); outline-offset: 0; background: var(--surface); }
+.field textarea::placeholder { color: var(--muted); opacity: 0.8; }
+.send-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; }
+.anon { font-size: 0.875rem; color: var(--muted); }
+.send-right { display: flex; align-items: center; gap: 1rem; margin-left: auto; }
+.counter { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.counter.over { color: var(--err); }
+.btn { font: inherit; border: 1px solid var(--blue); background: var(--blue); color: #FFFFFF; font-weight: 600; font-size: 1.0625rem; padding: 0.6rem 1.2rem; border-radius: 2px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--navy); border-color: var(--navy); }
+.btn[disabled] { opacity: 0.55; cursor: default; }
+.btn.end { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+.btn.end:hover { background: var(--amber-dark); border-color: var(--amber-dark); }
+.btn.quiet { background: var(--surface); color: var(--ink); border-color: var(--ink); font-size: 0.9375rem; padding: 0.5rem 0.9rem; }
+.btn.quiet:hover { background: var(--ink); color: #FFFFFF; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#flash { font-size: 0.9375rem; color: var(--muted); min-height: 1.4em; }
+#flash.err { color: var(--err); font-weight: 500; }
+#flash.ok { color: var(--ink); font-weight: 500; }
+.emo { font-family: var(--emoji); font-style: normal; }
+
+/* ---- glossary: the speaker's terms, kept by hand in the Glossary tab of the questions sheet ---- */
+.gloss { background: var(--surface); border: 2px solid var(--ink); box-shadow: 6px 6px 0 var(--navy); margin-bottom: 0.4rem; }
+.gloss > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 0.75rem; padding: 1rem 1.25rem; }
+.gloss > summary::-webkit-details-marker { display: none; }
+.gloss-head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.gloss-head h2 { font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1.15; }
+.gloss-count { flex: none; font-family: var(--mono); font-size: 0.8125rem; padding: 0.1rem 0.55rem; border-radius: 2px; background: var(--navy); color: #FFFFFF; font-variant-numeric: tabular-nums; }
+.gloss-chev { flex: none; width: 2.2rem; height: 2.2rem; display: grid; place-items: center; border: 2px solid var(--ink); border-radius: 2px; }
+.gloss > summary:hover .gloss-chev { background: var(--ink); color: #FFFFFF; }
+.gloss[open] .gloss-chev svg { transform: rotate(180deg); }
+.gloss-body { border-top: 2px solid var(--ink); padding: 1rem 1.25rem 1.2rem; display: flex; flex-direction: column; gap: 0.9rem; }
+.gloss-find { display: flex; flex-direction: column; gap: 0.35rem; }
+.gloss-find input { font: inherit; color: inherit; font-size: 1rem; padding: 0.55rem 0.8rem; border: 2px solid var(--ink); border-radius: 2px; background: var(--bg); width: 100%; min-width: 0; }
+.gloss-find input:focus-visible { outline: 3px solid var(--amber); outline-offset: 0; background: var(--surface); }
+.gloss-list { margin: 0; display: flex; flex-direction: column; }
+.gloss-item { padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.gloss-item:first-child { border-top: 0; padding-top: 0; }
+.gloss-item dt { font-family: var(--display); font-weight: 700; font-size: 1.125rem; line-height: 1.25; color: var(--navy); }
+.gloss-item dd { margin: 0.2rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gloss-note { color: var(--muted); font-size: 0.9375rem; }
+.gloss-note.err { color: var(--err); font-weight: 500; }
+
+/* ---- the thread ---- */
+.qa { display: flex; flex-direction: column; gap: 1.75rem; }
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1.5rem; padding-top: 0.7rem; border-top: 2px solid var(--ink); }
+h2.title { font-family: var(--display); font-weight: 800; font-size: clamp(1.75rem, 4.6vw, 2.5rem); line-height: 1.1; letter-spacing: -0.02em; }
+.live { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--mono); font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.live { flex-wrap: wrap; gap: 0.3rem 1rem; }
+.live .dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--live); margin-right: 0.45rem; vertical-align: 0.05em; }
+.live .stat b { font-weight: 600; color: var(--ink); }
+.live .stat.now::before, .live .stat.end::before { content: ""; display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.45rem; vertical-align: 0.02em; }
+.live .stat.now::before { background: var(--blue); }
+.live .stat.end::before { background: var(--amber); }
+.live.off .dot { background: var(--line); }
+
+.part { display: flex; flex-direction: column; gap: 0.9rem; padding-top: 0.8rem; border-top: 4px solid var(--acc); }
+.part.now { --acc: var(--blue); --acc-ink: #FFFFFF; --acc-soft: var(--tint); --acc-line: var(--blue-line); --glow: 35, 67, 221; }
+.part.end { --acc: var(--amber); --acc-ink: var(--ink); --acc-soft: var(--amber-soft); --acc-line: var(--amber-line); --glow: 240, 162, 2; }
+.part-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; }
+.part-head h3 { font-family: var(--display); font-weight: 700; font-size: 1.375rem; line-height: 1.2; }
+.tag { font-family: var(--mono); font-size: 0.75rem; padding: 0.1rem 0.55rem; border-radius: 2px; border: 1px solid var(--ink); }
+.tag.now { background: var(--blue); border-color: var(--blue); color: #FFFFFF; }
+.tag.end { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+.tag.wait { background: var(--amber-soft); border-color: var(--amber); color: var(--ink); }
+.quiet-note { color: var(--muted); }
+.waiting { border: 2px dashed var(--acc-line); background: var(--acc-soft); padding: 1rem 1.1rem; display: flex; align-items: center; gap: 1rem; }
+.waiting .n { font-family: var(--display); font-weight: 800; font-size: 2.5rem; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.waiting p { color: var(--ink); opacity: 0.8; }
+.waiting strong { color: var(--ink); font-weight: 600; }
+
+.thread { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 1.1rem; }
+.msg { display: flex; gap: 0.7rem; align-items: flex-end; max-width: 46rem; }
+/* The side shows the kind of question: during the talk on the right, end of the talk on the left. */
+.part.now .msg { flex-direction: row-reverse; margin-left: auto; }
+.avatar { flex: none; width: 2.6rem; height: 2.6rem; display: grid; place-items: center; font-size: 1.4rem; line-height: 1; background: var(--surface); border: 1px solid var(--acc-line); border-radius: 8px; font-family: var(--emoji); }
+.msg-main { min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; align-items: flex-start; }
+.part.now .msg-main { align-items: flex-end; }
+.meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; padding-inline: 0.2rem; }
+.part.now .meta { justify-content: flex-end; }
+.meta .alias { font-weight: 600; font-size: 0.9375rem; }
+.meta .time { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meta .chip { font-family: var(--mono); font-size: 0.6875rem; padding: 0 0.4rem; border-radius: 2px; border: 1px solid var(--line); color: var(--muted); }
+.bubble { background: var(--acc-soft); border: 1px solid var(--acc-line); color: var(--ink); border-radius: 16px 16px 16px 3px; padding: 0.7rem 0.95rem; font-size: 1.0625rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+.part.now .bubble { border-radius: 16px 16px 3px 16px; }
+.msg.mine .bubble { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+.msg.held .bubble { background: var(--acc-soft); border: 1.5px dashed var(--acc); color: var(--ink); }
+.msg.answered .bubble { opacity: 0.55; }
+.held-note { font-size: 0.8125rem; color: var(--muted); padding-inline: 0.2rem; }
+.link { font: inherit; border: 0; background: none; padding: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: 0.8125rem; }
+.link:hover { color: var(--ink); }
+.link.danger { color: var(--err); font-weight: 600; }
+.deleting-note { font-size: 0.8125rem; font-weight: 600; color: var(--err); }
+.msg.deleting .bubble { opacity: 0.45; }
+
+/* ---- footer ---- */
+.foot { padding-top: 0.75rem; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.9rem; }
+.foot-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1.5rem; }
+
+@media (max-width: 600px) {
+  .opts { grid-template-columns: minmax(0, 1fr); }
+  .avatar { width: 2.2rem; height: 2.2rem; font-size: 1.2rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn { transition: background-color 120ms ease, border-color 120ms ease; }
+  .opt { transition: background-color 150ms ease, color 150ms ease; }
+  .mark .ch.pop { animation: pop 240ms cubic-bezier(0.2, 0.9, 0.3, 1.4); }
+  .msg.fresh .bubble { animation: fresh 2.4s ease-out backwards; animation-delay: var(--d, 0ms); }
+  .msg.fresh { animation: pop-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.3) backwards; animation-delay: var(--d, 0ms); }
+  .deleting-note, .msg.deleting .bubble { animation: deleting 1s ease-in-out infinite; }
+  .live:not(.off) .dot { animation: blink 1.2s ease-in-out infinite; }
+  .ask.shake, .react.shake { animation: shake 380ms ease; }
+  .gloss-chev svg { transition: transform 150ms ease; }
+  .vbtn { transition: background-color 120ms ease, color 120ms ease, transform 80ms ease, opacity 200ms ease; }
+}
+@keyframes pop { from { transform: translateY(0.14em); } }
+@keyframes pop-in { from { transform: translateY(10px) scale(0.96); opacity: 0; } }
+@keyframes fresh { 0%, 30% { box-shadow: 0 0 0 4px rgba(var(--glow), 0.6); } 100% { box-shadow: 0 0 0 4px rgba(var(--glow), 0); } }
+@keyframes deleting { 50% { opacity: 0.35; } }
+@keyframes blink { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(224, 48, 43, 0.5); } 50% { opacity: 0.25; box-shadow: 0 0 0 0.3rem rgba(224, 48, 43, 0); } }
+@keyframes shake { 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+
+/* ---- organiser reset, folded away at the very bottom ---- */
+.org summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 0.4rem; }
+.org summary::-webkit-details-marker { display: none; }
+.org summary::before { content: "▸"; font-size: 0.75rem; transition: transform 0.15s; }
+.org[open] summary::before { transform: rotate(90deg); }
+.org-body { margin-top: 0.8rem; padding: 1rem; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 0.75rem; max-width: 34rem; }
+.org-title { font-family: var(--display); font-weight: 700; font-size: 1.125rem; line-height: 1.2; }
+.org-sub { font-size: 0.875rem; color: var(--muted); }
+.org-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; }
+.org-check { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.9375rem; cursor: pointer; }
+.org-check input { width: 1rem; height: 1rem; accent-color: var(--ink); margin: 0; }
+.org-pin { font: inherit; font-family: var(--mono); width: 8rem; padding: 0.5rem 0.65rem; border: 1px solid var(--ink); border-radius: 2px; background: var(--bg); color: var(--ink); }
+.org-btn { font: inherit; font-weight: 600; padding: 0.5rem 1rem; border: 1px solid var(--err); border-radius: 2px; background: var(--surface); color: var(--err); cursor: pointer; }
+.org-btn:hover, .org-btn.arm { background: var(--err); color: #FFFFFF; }
+.org-btn:disabled { opacity: 0.6; cursor: default; }
+.org-note { font-size: 0.875rem; min-height: 1.3em; }
+.org-note.err { color: var(--err); font-weight: 500; }
+
+/* ---- moderator panel (after the PIN): accept or reject questions before anyone sees them ---- */
+.mod { background: var(--surface); border: 2px solid var(--ink); box-shadow: 6px 6px 0 var(--navy); padding: 1.1rem 1.25rem 1.25rem; display: flex; flex-direction: column; gap: 0.9rem; }
+.mod-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; }
+.mod-head h2 { font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1.15; flex: 1; }
+.mod-sub { font-size: 0.9375rem; color: var(--muted); }
+.mod-ghost { font: inherit; font-family: var(--mono); font-size: 0.75rem; padding: 0.3rem 0.7rem; border: 1px solid var(--line); border-radius: 2px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.mod-ghost:hover { border-color: var(--ink); }
+.mod-tabs { display: flex; flex-wrap: wrap; gap: 0; border-bottom: 2px solid var(--ink); }
+.mod-tabs button { font: inherit; font-weight: 600; font-size: 0.9375rem; padding: 0.5rem 0.9rem; border: 0; background: none; color: var(--muted); cursor: pointer; border-bottom: 4px solid transparent; margin-bottom: -2px; }
+.mod-tabs button b { font-family: var(--mono); font-weight: 500; font-size: 0.8125rem; margin-left: 0.3rem; padding: 0 0.35rem; border-radius: 2px; background: var(--bg); color: var(--ink); }
+.mod-tabs button.on { color: var(--ink); border-bottom-color: var(--blue); }
+.mod-tabs button[data-tab="plain"].has b { background: var(--amber); }
+.mi-acts .push { border-color: var(--blue); background: var(--blue); color: #FFFFFF; }
+.mi-acts .push:hover { background: var(--navy); border-color: var(--navy); }
+.mod-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.7rem; }
+.mi { border: 1px solid var(--line); border-left: 6px solid var(--blue); padding: 0.75rem 0.9rem 0.8rem; display: flex; flex-direction: column; gap: 0.5rem; background: var(--surface); transition: opacity 200ms; }
+.mi.end { border-left-color: var(--amber); }
+.mi.busy { opacity: 0.5; pointer-events: none; }
+.mi-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; font-size: 0.875rem; }
+.mi-top .em { font-family: var(--emoji); font-size: 1.1rem; }
+.mi-top .who { font-weight: 600; }
+.mi-top .when { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+.mi-q { font-size: 1.0625rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mi-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.mi-acts button { font: inherit; font-weight: 600; font-size: 0.9375rem; padding: 0.45rem 1rem; border-radius: 2px; cursor: pointer; border: 2px solid; }
+.mi-acts .ok { border-color: var(--agree, #148A6A); background: var(--agree, #148A6A); color: #FFFFFF; }
+.mi-acts .ok:hover { background: var(--agree-dark, #0F6E55); border-color: var(--agree-dark, #0F6E55); }
+.mi-acts .no { border-color: var(--disagree, #D2493B); background: var(--surface); color: var(--disagree-dark, #A93427); }
+.mi-acts .no:hover { background: var(--disagree-soft, #FBE8E4); }
+.mi-acts .back { border-color: var(--line); background: var(--surface); color: var(--muted); border-width: 1px; font-weight: 500; }
+.mod-empty { color: var(--muted); }
+.mod-reset { border-top: 1px solid var(--line); padding-top: 0.8rem; }
+.mod-reset .org-body { margin-top: 0.7rem; border: 0; padding: 0; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="topline label">
+    <span>AI in Social Sciences Lab · Bocconi University</span>
+    <span>Live questions</span>
+  </div>
+
+  <section class="mod" id="mod" hidden aria-labelledby="modTitle">
+    <div class="mod-head">
+      <h2 id="modTitle">Moderator</h2>
+      <span id="modState" class="label"></span>
+      <button class="mod-ghost" id="modLock" type="button">Lock</button>
+    </div>
+    <p class="mod-sub" id="modSub">Every question is in the live feed straight away. When the speaker hides the questions panel, only the questions you send to the speaker pop up on the slides, for up to a minute. “Remove from speaker's screen” closes a pop-up early. Hide removes a question for everyone.</p>
+    <div class="mod-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="plain" class="on">New<b id="cPlain">0</b></button>
+      <button type="button" role="tab" data-tab="pushed">Sent to speaker<b id="cPushed">0</b></button>
+      <button type="button" role="tab" data-tab="hidden">Hidden<b id="cHidden">0</b></button>
+    </div>
+    <ol class="mod-list" id="modList"></ol>
+    <p class="mod-empty" id="modEmpty"></p>
+    <details class="mod-reset">
+      <summary class="label">Restart for a new session</summary>
+      <div class="org-body">
+        <p class="org-sub">Clears today's questions and/or reactions for everyone. Nothing is lost: the rows move to archive tabs in the Google Sheet.</p>
+        <div class="org-row">
+          <label class="org-check"><input type="checkbox" id="orgQ" checked> Questions</label>
+          <label class="org-check"><input type="checkbox" id="orgR" checked> Reactions</label>
+          <button class="org-btn" id="orgGo" type="button">Clear and restart</button>
+        </div>
+        <p class="org-note" id="resetNote" role="status"></p>
+      </div>
+    </details>
+  </section>
+
+  <header class="hero">
+    <h1 class="mark"><span class="w b">AISS</span> <span class="w">Bytes</span></h1>
+    <p class="tagline"><strong>Ask the speaker.</strong> Your question appears in the live feed straight away.</p>
+  </header>
+
+  <section class="react" id="react" aria-labelledby="reactTitle">
+    <h2 id="reactTitle">Your reaction</h2>
+    <p class="label">Do you agree with the point the speaker is making right now? Tap once. You can react again after a minute.</p>
+    <div class="react-btns">
+      <button id="vAgree" class="vbtn agree" type="button">
+        <svg width="20" height="20" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="square" aria-hidden="true"><path d="M5 14.5l6 6L23 8"></path></svg>Agree</button>
+      <button id="vDisagree" class="vbtn disagree" type="button">
+        <svg width="20" height="20" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="square" aria-hidden="true"><path d="M7 7l14 14M21 7L7 21"></path></svg>Disagree</button>
+    </div>
+    <p id="vNote" class="react-note" role="status" aria-live="polite"></p>
+  </section>
+
+  <form id="ask" class="ask" novalidate>
+    <h2>Your question / comment</h2>
+    <label class="field"><span class="label">Question / comment</span>
+      <textarea id="question" maxlength="500" placeholder="Type your question or comment for the speaker"></textarea>
+    </label>
+    <div class="send-row">
+      <div class="send-right">
+        <span id="counter" class="counter">0 / 500</span>
+        <button id="send" class="btn" type="submit">Send</button>
+      </div>
+    </div>
+    <div id="flash" role="status" aria-live="polite"></div>
+  </form>
+
+  <details class="gloss" id="gloss" hidden>
+    <summary>
+      <span class="gloss-head"><span class="label">Terms from the talk</span><h2>Glossary</h2></span>
+      <span class="gloss-count" id="glossCount" hidden></span>
+      <span class="gloss-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><path d="M3 6l5 5 5-5"></path></svg></span>
+    </summary>
+    <div class="gloss-body">
+      <label class="gloss-find" id="glossFind" hidden><span class="label">Find a term</span>
+        <input id="glossQ" type="search" placeholder="Type a word" autocomplete="off"></label>
+      <dl class="gloss-list" id="glossList"></dl>
+      <p class="gloss-note" id="glossNote" role="status">Loading the glossary…</p>
+    </div>
+  </details>
+
+  <section class="qa" aria-labelledby="qaTitle">
+    <div class="sec-head">
+      <h2 id="qaTitle" class="title">The audience wants to know</h2>
+      <span id="live" class="live off"><span class="dot" aria-hidden="true"></span><span>Connecting</span></span>
+    </div>
+
+    <div class="part now" aria-labelledby="nowTitle">
+      <div class="part-head"><h3 id="nowTitle">Live questions</h3></div>
+      <p id="nowEmpty" class="quiet-note">Loading questions…</p>
+      <ol id="nowList" class="thread"></ol>
+    </div>
+
+  </section>
+
+  <footer class="foot">
+    <p class="foot-row label"><span id="today"></span><span id="contact"></span></p>
+    <details class="org" id="org">
+      <summary class="label">Organiser</summary>
+      <div class="org-body">
+        <p class="org-title">Moderator panel</p>
+        <p class="org-sub">Read new questions and choose which ones go to the speaker.</p>
+        <div class="org-row">
+          <input class="org-pin" id="orgPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="Organiser PIN">
+          <button class="btn" id="orgOpen" type="button">Open</button>
+        </div>
+        <p class="org-note" id="orgNote" role="status"></p>
+      </div>
+    </details>
+  </footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var MAX = 500;
+  var S = { data: null, loaded: false, failed: false, busy: false, hadData: false, firstSeen: null, armed: null, armTimer: 0 };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function h(tag, attrs) {
+    var el = document.createElement(tag), i, k;
+    if (attrs) for (k in attrs) {
+      if (k === "class") el.className = attrs[k];
+      else if (k === "text") el.textContent = attrs[k];
+      else if (k === "style") el.setAttribute("style", attrs[k]);
+      else if (k === "onclick") el.addEventListener("click", attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+    }
+    for (i = 2; i < arguments.length; i++) if (arguments[i]) el.appendChild(arguments[i]);
+    return el;
+  }
+
+  /* ---- this browser's private key: it lets only this browser delete the
+          questions it sent, and see its own end-of-talk questions early ---- */
+  function remember(k, v) { try { localStorage.setItem("aiss-qa-" + k, v); } catch (e) {} }
+  function recall(k) { try { return localStorage.getItem("aiss-qa-" + k) || ""; } catch (e) { return ""; } }
+  function newKey() {
+    var a = new Uint8Array(16), s = "", i;
+    (window.crypto || window.msCrypto).getRandomValues(a);
+    for (i = 0; i < a.length; i++) s += (a[i] < 16 ? "0" : "") + a[i].toString(16);
+    return s;
+  }
+  var KEY = recall("key");
+  if (!/^[a-f0-9]{32}$/.test(KEY)) { KEY = newKey(); remember("key", KEY); }
+
+  function flash(msg, kind) { var f = $("flash"); f.textContent = msg || ""; f.className = kind || ""; }
+  var ERRORS = {
+    question_required: "Type a question or comment first.",
+    too_fast: "Wait a few seconds before sending another question.",
+    busy: "Lots of questions at once. Try again in a few seconds.",
+    not_found: "That question was already removed."
+  };
+
+  /* ---- talking to the Google Sheet ---- */
+  function readJson(r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }
+  function load() {
+    return fetch(CONFIG.API_URL + "?key=" + KEY + "&t=" + Date.now(), { redirect: "follow" })
+      .then(readJson).then(function (d) { if (!d.questions) throw new Error(d.error || "no data"); S.data = d; S.loaded = true; S.failed = false; syncVote(d); });
+  }
+  function send(body) {
+    body.key = KEY;
+    // Sent as plain text on purpose: Google Apps Script only accepts this kind of request from another site.
+    return fetch(CONFIG.API_URL, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) })
+      .then(readJson).then(function (d) { if (d.questions) { S.data = d; S.loaded = true; } syncVote(d); return d; });
+  }
+
+  /* ---- drawing ---- */
+  function draw() {
+    var d = S.data || { questions: [], waiting: 0, released: false };
+    var qs = d.questions || [];
+    var now = qs.slice().sort(function (a, b) { return b.at - a.at; });   // live feed: newest first
+    // A question that arrives after the page loaded glows briefly. The time it first appeared is kept,
+    // so the glow carries on smoothly when the list is redrawn by the next refresh.
+    var first = !S.hadData, burst = 0, nowMs = Date.now();
+    S.firstSeen = S.firstSeen || {};
+
+    function bubble(q) {
+      var t0 = S.firstSeen[q.id];
+      if (t0 === undefined) { t0 = first ? 0 : nowMs + Math.min(burst++ * 70, 1400); if (S.loaded) S.firstSeen[q.id] = t0; }
+      var age = nowMs - t0, fresh = t0 > 0 && age < 2400;
+      var del = null;
+      if (q.mine) {
+        var armed = S.armed === q.id;
+        del = S.deleting === q.id
+          ? h("span", { class: "deleting-note", role: "status", text: "Deleting…" })
+          : h("button", { class: "link" + (armed ? " danger" : ""), type: "button", text: armed ? "Confirm delete" : "Delete", onclick: function () { remove(q.id); } });
+      }
+      return h("li", { class: "msg" + (q.mine ? " mine" : "") + (q.held ? " held" : "") + (q.answered ? " answered" : "") + (fresh ? " fresh" : "") + (S.deleting === q.id ? " deleting" : ""),
+                       style: fresh ? "--d:" + (-age) + "ms" : null },
+        h("span", { class: "avatar", "aria-hidden": "true", text: q.emoji || "🙂" }),
+        h("div", { class: "msg-main" },
+          h("p", { class: "meta" },
+            h("span", { class: "alias", text: q.alias || "A guest" }),
+            h("span", { class: "time", text: q.time || "" }),
+            q.mine ? h("span", { class: "chip", text: "You" }) : null,
+            q.answered ? h("span", { class: "chip", text: "Answered" }) : null,
+            del),
+          h("div", { class: "bubble", text: q.question }),
+          q.held ? h("p", { class: "held-note", text: "Held until the end of the talk. Only you can see it for now." }) : null));
+    }
+
+    var nowList = $("nowList");
+    nowList.replaceChildren.apply(nowList, now.map(bubble));
+    if (S.loaded) S.hadData = true;
+
+    // During the talk: empty and error states.
+    var nowEmpty = $("nowEmpty");
+    nowEmpty.hidden = S.loaded && now.length > 0;
+    nowEmpty.textContent = !CONFIG.API_URL ? "Questions aren't connected yet. The organizer still needs to paste the Google Sheet link into this page."
+      : !S.loaded ? (S.failed ? "Couldn't load the questions. Check your connection; the page keeps trying." : "Loading questions…")
+      : "No questions yet. Ask the first one above.";
+
+    var live = $("live"), ok = S.loaded && !S.failed;
+    live.className = "live" + (ok ? "" : " off");
+    var state = h("span", { class: "stat" }, h("span", { class: "dot", "aria-hidden": "true" }),
+      document.createTextNode(ok ? "live" : !S.loaded ? (S.failed ? "Offline" : "Connecting") : "Reconnecting"));
+    if (!S.loaded) live.replaceChildren(state);
+    else live.replaceChildren(
+      h("span", { class: "stat now" }, h("b", { text: String(now.length) }), document.createTextNode(now.length === 1 ? " question" : " questions")),
+      state);
+
+    $("send").disabled = S.busy;
+    sendLabel();
+  }
+
+  /* ---- asking ---- */
+  function sendLabel() { $("send").textContent = S.busy ? "Sending…" : "Send"; }
+
+  function count() {
+    var n = $("question").value.length, c = $("counter");
+    c.textContent = n + " / " + MAX;
+    c.className = "counter" + (n >= MAX ? " over" : "");
+  }
+  $("question").addEventListener("input", count);
+  // Ctrl+Enter or Cmd+Enter sends from the question box.
+  $("question").addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); $("ask").requestSubmit ? $("ask").requestSubmit() : $("send").click(); }
+  });
+
+  $("ask").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (S.busy) return;
+    if (!CONFIG.API_URL) { flash("Questions aren't connected yet.", "err"); return; }
+    var question = $("question").value.trim();
+    if (!question) {
+      flash(ERRORS.question_required, "err");
+      var box = $("ask"); box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake");
+      $("question").focus();
+      return;
+    }
+    S.busy = true; flash(""); draw();
+    send({ action: "ask", question: question, when: "now" }).then(function (d) {
+      if (d.ok) {
+        $("question").value = ""; count();
+        var as = d.shownAs ? " You appear as " + d.shownAs.emoji + " " + d.shownAs.alias + "." : "";
+        flash("Sent." + as, "ok");
+      } else flash(ERRORS[d.error] || ("Couldn't send" + (d.detail ? " (" + d.detail + ")" : "") + ". Try again."), "err");
+    }).catch(function () {
+      flash("Couldn't reach the questions sheet. Check your connection and try again.", "err");
+    }).then(function () { S.busy = false; draw(); });
+  });
+
+  // Two clicks instead of a browser confirm dialog.
+  function remove(id) {
+    clearTimeout(S.armTimer);
+    if (S.armed !== id) { S.armed = id; S.armTimer = setTimeout(function () { S.armed = null; draw(); }, 5000); draw(); return; }
+    S.armed = null;
+    if (S.busy) return;
+    S.busy = true; S.deleting = id; flash("Deleting your question…"); draw();
+    send({ action: "delete", id: id }).then(function (d) {
+      flash(d.ok ? "Question deleted." : (ERRORS[d.error] || "Couldn't delete. Try again."), d.ok ? "ok" : "err");
+    }).catch(function () {
+      flash("Couldn't reach the questions sheet. Check your connection and try again.", "err");
+    }).then(function () { S.busy = false; S.deleting = null; draw(); });
+  }
+
+  /* ---- reactions: agree / disagree, one per person per minute ---- */
+  var V = { until: 0, busy: false, chosen: null, msg: "", err: false, timer: 0 };
+  function syncVote(d) {
+    var w = d && d.vote ? d.vote.waitSeconds : 0;
+    if (w > 0) V.until = Math.max(V.until, Date.now() + w * 1000);
+    voteTick();
+  }
+  function voteTick() {
+    clearTimeout(V.timer);
+    var left = Math.max(0, Math.ceil((V.until - Date.now()) / 1000)), lock = left > 0 || V.busy;
+    ["vAgree", "vDisagree"].forEach(function (id) {
+      var b = $(id), which = id === "vAgree" ? "agree" : "disagree";
+      b.classList.toggle("locked", lock);
+      b.setAttribute("aria-disabled", lock ? "true" : "false");
+      b.classList.toggle("chosen", lock && V.chosen === which);
+    });
+    var n = $("vNote");
+    n.className = "react-note" + (V.err ? " err" : "");
+    if (V.busy) n.textContent = "Sending…";
+    else if (left > 0) n.replaceChildren(document.createTextNode(V.msg ? V.msg + " " : ""), h("span", { class: "wait", text: "You can react again in " + left + " s." }));
+    else n.textContent = V.msg;
+    if (left > 0) V.timer = setTimeout(voteTick, 1000);
+    else if (V.chosen) { V.chosen = null; V.msg = ""; V.err = false; n.textContent = ""; }
+  }
+  function vote(which) {
+    if (V.busy) return;
+    // Pressing again during the minute shakes the box, like an empty question does.
+    if (Date.now() < V.until) { var box = $("react"); box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake"); return; }
+    if (!CONFIG.API_URL) { V.msg = "Reactions aren't connected yet."; V.err = true; voteTick(); return; }
+    V.busy = true; V.msg = ""; V.err = false; voteTick();
+    send({ action: "vote", vote: which }).then(function (d) {
+      if (d.ok) { V.chosen = which; V.msg = which === "agree" ? "Counted: you agree." : "Counted: you disagree."; }
+      else if (d.error === "too_soon") { V.msg = "You already reacted in the last minute."; }
+      else if (d.error === "bad_request") { V.msg = "The questions sheet needs its latest script for reactions."; V.err = true; }
+      else if (d.error === "busy") { V.msg = "Lots of reactions at once. Try again in a few seconds."; V.err = true; }
+      else { V.msg = "Couldn't send" + (d.detail ? " (" + d.detail + ")" : d.error ? " (" + d.error + ")" : "") + ". Try again."; V.err = true; }
+      if (d.vote && d.vote.waitSeconds) V.until = Math.max(V.until, Date.now() + d.vote.waitSeconds * 1000);
+    }).catch(function () {
+      V.msg = "Couldn't reach the questions sheet. Try again."; V.err = true;
+    }).then(function () { V.busy = false; voteTick(); });
+  }
+  $("vAgree").addEventListener("click", function () { vote("agree"); });
+  $("vDisagree").addEventListener("click", function () { vote("disagree"); });
+
+  /* ---- start ---- */
+  sendLabel();
+  $("today").textContent = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
+  $("contact").textContent = CONFIG.CONTACT || "";
+  count();
+  draw();
+
+  function refresh() {
+    if (!CONFIG.API_URL || S.busy) return;
+    load().catch(function () { S.failed = true; }).then(draw);
+  }
+  /* ---- organiser: PIN, moderator panel, reset ---- */
+  var M = { pin: "", data: null, tab: "plain", busy: {}, timer: 0, armed: false, armTimer: 0, resetting: false };
+  var BASE_TITLE = document.title;
+  var ORG_ERRORS = {
+    no_pin_set: "No PIN is set. Type one in ORGANIZER_PIN at the top of the questions script, then redeploy it as a New version.",
+    wrong_pin: "Wrong PIN.",
+    pin_locked: "Too many wrong PINs. Try again in 10 minutes.",
+    nothing_chosen: "Tick questions, reactions, or both.",
+    busy: "The sheet is busy. Try again in a few seconds.",
+    not_found: "That question is no longer in the sheet.",
+    bad_request: "The questions sheet needs its latest script: paste it and redeploy as a New version."
+  };
+  function orgNote(id, text, err) { $(id).textContent = text; $(id).className = "org-note" + (err ? " err" : ""); }
+  function modCall(body) {
+    body.key = KEY; body.pin = M.pin;
+    return fetch(CONFIG.API_URL, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) }).then(readJson);
+  }
+  function savePin(p) { try { if (p) sessionStorage.setItem("aiss-qa-pin", p); else sessionStorage.removeItem("aiss-qa-pin"); } catch (e) {} }
+
+  function modOpen(pin, quiet) {
+    if (!CONFIG.API_URL) { orgNote("orgNote", "The page isn't connected to a sheet yet.", true); return; }
+    M.pin = pin; $("orgOpen").disabled = true; if (!quiet) orgNote("orgNote", "Checking…");
+    modCall({ action: "admin" }).then(function (d) {
+      if (!d.ok || !d.admin) { M.pin = ""; savePin(""); if (!quiet) orgNote("orgNote", ORG_ERRORS[d.error] || ("Couldn't open: " + (d.detail || d.error || "unknown problem") + "."), true); return; }
+      savePin(pin); M.data = d.admin; $("orgPin").value = ""; orgNote("orgNote", "");
+      $("org").open = false; $("org").hidden = true; $("mod").hidden = false;
+      drawMod();
+      if (!quiet) $("mod").scrollIntoView({ behavior: "smooth", block: "start" });
+      clearInterval(M.timer);
+      M.timer = setInterval(function () { if (document.visibilityState === "visible") modRefresh(); }, 4000);
+    }).catch(function () { M.pin = ""; if (!quiet) orgNote("orgNote", "Couldn't reach the questions sheet. Try again.", true); })
+      .then(function () { $("orgOpen").disabled = false; });
+  }
+  function modLock() {
+    clearInterval(M.timer); M.pin = ""; M.data = null; savePin("");
+    $("mod").hidden = true; $("org").hidden = false; document.title = BASE_TITLE;
+  }
+  function modRefresh() {
+    if (!M.pin) return;
+    modCall({ action: "admin" }).then(function (d) {
+      if (d.ok && d.admin) { M.data = d.admin; M.failed = false; }
+      else if (d.error === "wrong_pin" || d.error === "no_pin_set") { modLock(); orgNote("orgNote", "The PIN changed. Type the new one.", true); return; }
+      else M.failed = true;
+      drawMod();
+    }).catch(function () { M.failed = true; drawMod(); });
+  }
+  function moderate(q, to) {
+    if (M.busy[q.id]) return;
+    var was = q.state;
+    M.busy[q.id] = true; q.state = to; drawMod();   // move it at once; the sheet catches up
+    modCall({ action: "moderate", id: q.id, to: to }).then(function (d) {
+      if (d.admin) M.data = d.admin;
+      if (d.questions) { S.data = d; S.loaded = true; draw(); }
+      if (!d.ok) { q.state = was; orgNote("resetNote", ""); $("modState").textContent = ORG_ERRORS[d.error] || ("Couldn't save: " + (d.detail || d.error)); }
+    }).catch(function () { q.state = was; $("modState").textContent = "Couldn't reach the sheet. Try again."; })
+      .then(function () { delete M.busy[q.id]; drawMod(); });
+  }
+  function drawMod() {
+    if (!M.data) return;
+    var tabOf = function (q) { return q.state === "answered" ? "plain" : q.state; };
+    var qs = M.data.questions || [], c = { plain: 0, pushed: 0, hidden: 0 }, fresh = 0;
+    qs.forEach(function (q) { c[tabOf(q)]++; if (q.state === "plain") fresh++; });
+    $("cPlain").textContent = c.plain; $("cPushed").textContent = c.pushed; $("cHidden").textContent = c.hidden;
+    [].forEach.call(document.querySelectorAll(".mod-tabs button"), function (b) {
+      b.classList.toggle("on", b.getAttribute("data-tab") === M.tab);
+      b.setAttribute("aria-selected", b.getAttribute("data-tab") === M.tab ? "true" : "false");
+      if (b.getAttribute("data-tab") === "plain") b.classList.toggle("has", fresh > 0);
+    });
+    document.title = (fresh ? "(" + fresh + ") " : "") + BASE_TITLE;
+    $("modState").textContent = M.failed ? "Reconnecting…" : "";
+    var rows = qs.filter(function (q) { return tabOf(q) === M.tab; });
+    rows.sort(function (a, b) { return b.at - a.at; });   // newest first
+    var list = $("modList");
+    list.replaceChildren.apply(list, rows.map(function (q) {
+      var acts = [];
+      if (q.state === "plain") acts.push(h("button", { class: "push", type: "button", text: "Send to speaker", onclick: function () { moderate(q, "pushed"); } }));
+      if (q.state === "pushed") acts.push(h("button", { class: "back", type: "button", text: "Remove from speaker's screen", onclick: function () { moderate(q, "plain"); } }));
+      if (q.state === "hidden") acts.push(h("button", { class: "ok", type: "button", text: "Unhide", onclick: function () { moderate(q, "plain"); } }));
+      else acts.push(h("button", { class: "no", type: "button", text: "Hide", onclick: function () { moderate(q, "hidden"); } }));
+      return h("li", { class: "mi now" + (M.busy[q.id] ? " busy" : "") },
+        h("div", { class: "mi-top" },
+          h("span", { class: "em", "aria-hidden": "true", text: q.emoji || "🙂" }),
+          h("span", { class: "who", text: q.alias || "A guest" }),
+          h("span", { class: "when", text: q.time || "" }),
+          q.state === "answered" ? h("span", { class: "tag", text: "Answered" }) : null),
+        h("p", { class: "mi-q", text: q.question }),
+        h.apply(null, ["div", { class: "mi-acts" }].concat(acts)));
+    }));
+    $("modEmpty").hidden = rows.length > 0;
+    $("modEmpty").textContent = M.tab === "plain" ? "No questions yet. They appear here as people send them."
+      : M.tab === "pushed" ? "Nothing sent to the speaker yet." : "Nothing hidden.";
+  }
+  [].forEach.call(document.querySelectorAll(".mod-tabs button"), function (b) {
+    b.addEventListener("click", function () { M.tab = b.getAttribute("data-tab"); drawMod(); });
+  });
+  $("orgOpen").addEventListener("click", function () {
+    var pin = $("orgPin").value.trim();
+    if (!pin) { orgNote("orgNote", "Type the PIN first.", true); $("orgPin").focus(); return; }
+    modOpen(pin);
+  });
+  $("orgPin").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); $("orgOpen").click(); } });
+  $("modLock").addEventListener("click", modLock);
+  try { var keptPin = sessionStorage.getItem("aiss-qa-pin"); if (keptPin) modOpen(keptPin, true); } catch (e) {}
+
+  // Reset: first tap arms the button; the second, within 5 seconds, clears for everyone.
+  function resetDisarm() { M.armed = false; clearTimeout(M.armTimer); $("orgGo").classList.remove("arm"); $("orgGo").textContent = "Clear and restart"; }
+  $("orgGo").addEventListener("click", function () {
+    if (M.resetting || !M.pin) return;
+    var q = $("orgQ").checked, r = $("orgR").checked;
+    if (!q && !r) { orgNote("resetNote", ORG_ERRORS.nothing_chosen, true); return; }
+    if (!M.armed) {
+      M.armed = true; $("orgGo").classList.add("arm"); $("orgGo").textContent = "Tap again to clear for everyone";
+      M.armTimer = setTimeout(resetDisarm, 5000); orgNote("resetNote", ""); return;
+    }
+    resetDisarm();
+    M.resetting = true; $("orgGo").disabled = true; $("orgGo").textContent = "Clearing…";
+    modCall({ action: "reset", questions: q, reactions: r }).then(function (d) {
+      if (d.ok) {
+        orgNote("resetNote", (q && r ? "Questions and reactions" : q ? "Questions" : "Reactions") + " cleared. Everyone starts fresh.");
+        if (d.questions) { S.data = d; S.loaded = true; draw(); }
+        modRefresh();
+      } else orgNote("resetNote", ORG_ERRORS[d.error] || ("Couldn't clear: " + (d.detail || d.error || "unknown problem") + "."), true);
+    }).catch(function () { orgNote("resetNote", "Couldn't reach the questions sheet. Try again.", true); })
+      .then(function () { M.resetting = false; $("orgGo").disabled = false; $("orgGo").textContent = "Clear and restart"; });
+  });
+
+  refresh();
+  setInterval(function () { if (document.visibilityState === "visible") refresh(); }, Math.max(3, CONFIG.REFRESH_SECONDS) * 1000);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") refresh(); });
+
+  /* ---- glossary: read from the Glossary tab of the questions sheet (published as CSV) ---- */
+  (function () {
+    var src = (CONFIG.GLOSSARY_CSV || "").trim();
+    if (!src) return;                       // not connected: the glossary stays hidden
+    $("gloss").hidden = false;
+    var G = { terms: [], loaded: false, failed: false, at: 0 };
+
+    function parseCsv(text) {               // handles quoted cells with commas and line breaks
+      var rows = [], row = [], f = "", q = false, i, c;
+      text = text.replace(/^\uFEFF/, "");
+      for (i = 0; i < text.length; i++) {
+        c = text[i];
+        if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+        else if (c === '"') q = true;
+        else if (c === ",") { row.push(f); f = ""; }
+        else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+        else f += c;
+      }
+      if (f || row.length) { row.push(f); rows.push(row); }
+      return rows;
+    }
+    function load() {
+      G.at = Date.now();
+      fetch(src + (src.indexOf("?") < 0 ? "?" : "&") + "t=" + G.at)
+        .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.text(); })
+        .then(function (t) {
+          if (/^\s*<(!doctype|html)/i.test(t)) throw new Error("not csv");
+          var rows = parseCsv(t).map(function (r) { return [(r[0] || "").trim(), (r[1] || "").trim()]; })
+            .filter(function (r) { return r[0] || r[1]; });
+          if (rows.length && /^(terms?|words?|concepts?)$/i.test(rows[0][0])) rows.shift();   // header row
+          G.terms = rows; G.loaded = true; G.failed = false; draw();
+        })
+        .catch(function () { G.failed = true; draw(); });
+    }
+    function draw() {
+      var q = $("glossQ").value.trim().toLowerCase();
+      var shown = G.terms.filter(function (r) { return !q || (r[0] + " " + r[1]).toLowerCase().indexOf(q) >= 0; });
+      var list = $("glossList");
+      list.replaceChildren.apply(list, shown.map(function (r) {
+        return h("div", { class: "gloss-item" }, h("dt", { text: r[0] }), r[1] ? h("dd", { text: r[1] }) : null);
+      }));
+      var n = G.terms.length;
+      $("glossCount").hidden = !n;
+      $("glossCount").textContent = n + (n === 1 ? " term" : " terms");
+      $("glossFind").hidden = n < 7;
+      var note = $("glossNote");
+      note.className = "gloss-note" + (G.failed && !G.loaded ? " err" : "");
+      note.textContent = !G.loaded ? (G.failed ? "Couldn't load the glossary. The page keeps trying." : "Loading the glossary…")
+        : !n ? "No terms for this talk yet."
+        : !shown.length ? "No term matches “" + $("glossQ").value.trim() + "”." : "";
+      note.hidden = !note.textContent;
+    }
+    $("glossQ").addEventListener("input", draw);
+    draw(); load();
+    // The presenter's terms change once per talk; check again every few minutes and when the page comes back.
+    setInterval(function () { if (document.visibilityState === "visible") load(); }, 180000);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible" && Date.now() - G.at > 60000) load();
+    });
+  })();
+
+  /* ---- movement: the name decodes from bits when the page opens ---- */
+  (function () {
+    var mark = document.querySelector(".mark");
+    if (!mark || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    var name = mark.textContent.replace(/\s+/g, " ").trim(), chars = [];
+    mark.setAttribute("aria-label", name);
+    [].forEach.call(mark.querySelectorAll(".w"), function (word) {
+      var text = word.textContent;
+      word.textContent = "";
+      word.setAttribute("aria-hidden", "true");
+      text.split("").forEach(function (c) { var el = h("span", { class: "ch", text: c }); el._c = c; word.appendChild(el); chars.push(el); });
+    });
+    function toBit(el, cls) {
+      if (!el._locked) { el._w = el.getBoundingClientRect().width / parseFloat(getComputedStyle(mark).fontSize); el.style.width = el._w + "em"; el._locked = true; }
+      el.textContent = el._w < 0.5 || Math.random() < 0.5 ? "1" : "0";
+      el.className = "ch " + cls;
+    }
+    function toLetter(el) { el.textContent = el._c; el.style.width = ""; el._locked = false; el.className = "ch pop"; }
+    var ready = false;
+    function flip(el) {
+      if (!ready || el._busy) return;
+      el._busy = true;
+      var n = 0;
+      (function step() { toBit(el, "flip"); if (++n < 4) setTimeout(step, 90); else setTimeout(function () { toLetter(el); el._busy = false; }, 280); })();
+    }
+    function intro() {
+      chars.forEach(function (el, i) {
+        setTimeout(function tick() { if (el._done) return; toBit(el, "bit"); el._t = setTimeout(tick, 70); }, i * 45);
+        setTimeout(function () { el._done = true; clearTimeout(el._t); toLetter(el); }, 560 + i * 95);
+      });
+      setTimeout(function () { ready = true; }, 560 + chars.length * 95 + 400);
+    }
+    mark.addEventListener("pointerover", function (ev) { if (ev.target._c) flip(ev.target); });
+    var started = false;
+    function start() { if (!started) { started = true; intro(); } }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(start);
+    setTimeout(start, 1500);
+  })();
+})();
+</script>
+</body>
+</html>
