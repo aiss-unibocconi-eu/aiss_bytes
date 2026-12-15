@@ -12,10 +12,20 @@
    GLOSSARY_CSV: the Glossary tab of the same sheet, published as CSV
      (File > Share > Publish to web > pick the Glossary tab > Comma-separated values).
      Column A = term, column B = what it means. Leave it "" to hide the glossary.
+   FEEDBACK_URL: the "Web app URL" of the FEEDBACK sheet's script (it ends in /exec).
+     Leave it "" to hide the feedback panel.
+   FEEDBACK: the questions. "scale" = tap 1 to 5; "choice" = tap one option.
+     Answers are filed under today's date, one row per person; they can change them that day.
    ====================================================================== */
 var CONFIG = {
   API_URL: "https://script.google.com/macros/s/AKfycbzRdq_o471jq7xJHW4iNCf2zwKCIpA6NmZbifUIHrVivwmbbKdHZxnFE2ivCJwRB68q/exec",
   GLOSSARY_CSV: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSkj8ib0PohYj1FcHY-fosxcuCdLpd2j7NSxo8Tb8L0T-BZLKW-eKzWRW6tFeeT1xtx7sxDQ21A6aAl/pub?gid=1815763458&single=true&output=csv",
+  FEEDBACK_URL: "https://script.google.com/macros/s/AKfycbwcbPgE8pRlP8xuxCNNlmMOTDInp9v2PjFcqnx7vdTsZRfrqB5DavYHgZFxUnx6WplN/exec",
+  FEEDBACK: [
+    { q: "How useful was today's talk for your own work?", type: "scale", low: "Not useful", high: "Very useful" },
+    { q: "How clear was the speaker?", type: "scale", low: "Hard to follow", high: "Very clear" },
+    { q: "Would you come to the next AISS Bytes?", type: "choice", options: ["Yes", "Maybe", "No"] }
+  ],
   REFRESH_SECONDS: 6,   // how often the page checks for new questions
   CONTACT: ""           // optional footer line
 };
@@ -72,24 +82,28 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .tagline { margin-top: 1.4rem; font-size: clamp(1.125rem, 2.4vw, 1.5rem); line-height: 1.35; }
 .tagline strong { font-weight: 600; }
 
-/* ---- reaction: agree / disagree with the point being made ---- */
-.react { background: var(--surface); border: 2px solid var(--ink); padding: 1.1rem 1.25rem 1.2rem; display: flex; flex-direction: column; gap: 0.8rem; box-shadow: 6px 6px 0 var(--line); margin-bottom: 0.4rem; }
-.react h2 { font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1.15; }
-.react-sub { color: var(--muted); font-size: 0.9375rem; max-width: 60ch; }
-.react-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
-.vbtn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3.2rem; padding: 0.5rem 0.9rem; border: 2px solid; border-radius: 2px; cursor: pointer; font-family: var(--display); font-weight: 700; font-size: 1.1875rem; }
-.vbtn svg { flex: none; }
-.vbtn.agree { background: var(--agree-soft); border-color: var(--agree); color: var(--agree-dark); }
-.vbtn.disagree { background: var(--disagree-soft); border-color: var(--disagree); color: var(--disagree-dark); }
-.vbtn.agree:hover:not(.locked) { background: var(--agree); color: #FFFFFF; }
-.vbtn.disagree:hover:not(.locked) { background: var(--disagree); color: #FFFFFF; }
-.vbtn:active:not(.locked) { transform: translateY(2px); }
-.vbtn.locked { opacity: 0.38; cursor: not-allowed; }
-.vbtn.agree.chosen.locked { opacity: 1; background: var(--agree); color: #FFFFFF; }
-.vbtn.disagree.chosen.locked { opacity: 1; background: var(--disagree); color: #FFFFFF; }
-/* Same look as the question form's messages: the confirmation in ink, the wait in red. */
-.react-note { font-size: 0.9375rem; font-weight: 500; color: var(--ink); min-height: 1.4em; }
-.react-note .wait, .react-note.err { color: var(--err); }
+/* ---- feedback: a few taps about the talk, sent to its own sheet ---- */
+.fb { background: var(--surface); border: 2px solid var(--ink); padding: 1.1rem 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 1.25rem; box-shadow: 6px 6px 0 var(--amber); margin-bottom: 0.4rem; }
+.fb-head { display: flex; flex-direction: column; gap: 0.2rem; }
+.fb-head h2 { font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1.15; }
+.fb-q { display: flex; flex-direction: column; gap: 0.55rem; }
+.fb-q legend { padding: 0; font-weight: 600; font-size: 1.0625rem; line-height: 1.35; margin-bottom: 0.55rem; }
+.picks { display: grid; gap: 0.45rem; }
+.picks.scale { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.picks.choice { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pick { position: relative; display: block; cursor: pointer; }
+.pick input { position: absolute; opacity: 0; pointer-events: none; }
+.pick span { display: grid; place-items: center; min-height: 3rem; border: 2px solid var(--ink); border-radius: 2px; background: var(--bg); font-family: var(--display); font-weight: 700; font-size: 1.25rem; }
+.picks.choice .pick span { font-size: 1.0625rem; }
+.pick:hover span { background: var(--tint); }
+.pick input:checked + span { background: var(--blue); border-color: var(--blue); color: #FFFFFF; }
+.pick input:focus-visible + span { outline: 3px solid var(--amber); outline-offset: 2px; }
+.pick:active span { transform: translateY(2px); }
+.ends { display: flex; justify-content: space-between; gap: 1rem; font-family: var(--mono); font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.fb-send { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+.fb-note { font-size: 0.9375rem; font-weight: 500; color: var(--ink); }
+.fb-note.err { color: var(--err); }
+.fb-note:empty { display: none; }
 
 /* ---- ask box ---- */
 .ask { background: var(--surface); border: 2px solid var(--ink); padding: 1.1rem 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 1rem; box-shadow: 6px 6px 0 var(--blue); margin-bottom: 0.4rem; }
@@ -224,9 +238,9 @@ h2.title { font-family: var(--display); font-weight: 800; font-size: clamp(1.75r
   .msg.fresh { animation: pop-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.3) backwards; animation-delay: var(--d, 0ms); }
   .deleting-note, .msg.deleting .bubble { animation: deleting 1s ease-in-out infinite; }
   .live:not(.off) .dot { animation: blink 1.2s ease-in-out infinite; }
-  .ask.shake, .react.shake { animation: shake 380ms ease; }
+  .ask.shake, .fb.shake { animation: shake 380ms ease; }
   .gloss-chev svg { transition: transform 150ms ease; }
-  .vbtn { transition: background-color 120ms ease, color 120ms ease, transform 80ms ease, opacity 200ms ease; }
+  .pick span { transition: background-color 120ms ease, color 120ms ease, transform 80ms ease; }
 }
 @keyframes pop { from { transform: translateY(0.14em); } }
 @keyframes pop-in { from { transform: translateY(10px) scale(0.96); opacity: 0; } }
@@ -328,18 +342,6 @@ h2.title { font-family: var(--display); font-weight: 800; font-size: clamp(1.75r
     <p class="tagline"><strong>Ask the speaker.</strong> Your question appears in the live feed straight away.</p>
   </header>
 
-  <section class="react" id="react" aria-labelledby="reactTitle">
-    <h2 id="reactTitle">Your reaction</h2>
-    <p class="label">Do you agree with the point the speaker is making right now? Tap once. You can react again after a minute.</p>
-    <div class="react-btns">
-      <button id="vAgree" class="vbtn agree" type="button">
-        <svg width="20" height="20" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="square" aria-hidden="true"><path d="M5 14.5l6 6L23 8"></path></svg>Agree</button>
-      <button id="vDisagree" class="vbtn disagree" type="button">
-        <svg width="20" height="20" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="square" aria-hidden="true"><path d="M7 7l14 14M21 7L7 21"></path></svg>Disagree</button>
-    </div>
-    <p id="vNote" class="react-note" role="status" aria-live="polite"></p>
-  </section>
-
   <form id="ask" class="ask" novalidate>
     <h2>Your question / comment</h2>
     <label class="field"><span class="label">Question / comment</span>
@@ -367,6 +369,18 @@ h2.title { font-family: var(--display); font-weight: 800; font-size: clamp(1.75r
       <p class="gloss-note" id="glossNote" role="status">Loading the glossary…</p>
     </div>
   </details>
+
+  <form class="fb" id="fb" novalidate hidden>
+    <div class="fb-head">
+      <h2>Your feedback</h2>
+      <p class="label">A few taps about today's seminar. Anonymous.</p>
+    </div>
+    <div id="fbQs" class="fb-qs" style="display:flex;flex-direction:column;gap:1.25rem"></div>
+    <div class="fb-send">
+      <button id="fbSend" class="btn" type="submit">Send feedback</button>
+      <p id="fbNote" class="fb-note" role="status" aria-live="polite"></p>
+    </div>
+  </form>
 
   <section class="qa" aria-labelledby="qaTitle">
     <div class="sec-head">
@@ -444,13 +458,13 @@ h2.title { font-family: var(--display); font-weight: 800; font-size: clamp(1.75r
   function readJson(r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }
   function load() {
     return fetch(CONFIG.API_URL + "?key=" + KEY + "&t=" + Date.now(), { redirect: "follow" })
-      .then(readJson).then(function (d) { if (!d.questions) throw new Error(d.error || "no data"); S.data = d; S.loaded = true; S.failed = false; syncVote(d); });
+      .then(readJson).then(function (d) { if (!d.questions) throw new Error(d.error || "no data"); S.data = d; S.loaded = true; S.failed = false; });
   }
   function send(body) {
     body.key = KEY;
     // Sent as plain text on purpose: Google Apps Script only accepts this kind of request from another site.
     return fetch(CONFIG.API_URL, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) })
-      .then(readJson).then(function (d) { if (d.questions) { S.data = d; S.loaded = true; } syncVote(d); return d; });
+      .then(readJson).then(function (d) { if (d.questions) { S.data = d; S.loaded = true; } return d; });
   }
 
   /* ---- drawing ---- */
@@ -563,49 +577,60 @@ h2.title { font-family: var(--display); font-weight: 800; font-size: clamp(1.75r
     }).then(function () { S.busy = false; S.deleting = null; draw(); });
   }
 
-  /* ---- reactions: agree / disagree, one per person per minute ---- */
-  var V = { until: 0, busy: false, chosen: null, msg: "", err: false, timer: 0 };
-  function syncVote(d) {
-    var w = d && d.vote ? d.vote.waitSeconds : 0;
-    if (w > 0) V.until = Math.max(V.until, Date.now() + w * 1000);
-    voteTick();
-  }
-  function voteTick() {
-    clearTimeout(V.timer);
-    var left = Math.max(0, Math.ceil((V.until - Date.now()) / 1000)), lock = left > 0 || V.busy;
-    ["vAgree", "vDisagree"].forEach(function (id) {
-      var b = $(id), which = id === "vAgree" ? "agree" : "disagree";
-      b.classList.toggle("locked", lock);
-      b.setAttribute("aria-disabled", lock ? "true" : "false");
-      b.classList.toggle("chosen", lock && V.chosen === which);
+  /* ---- feedback: one row per person per day in the feedback sheet ---- */
+  (function () {
+    var url = (CONFIG.FEEDBACK_URL || "").trim(), qs = CONFIG.FEEDBACK || [];
+    if (!url || !qs.length) return;              // not connected: the panel stays hidden
+    $("fb").hidden = false;
+    var day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    var saved = {}; try { saved = JSON.parse(recall("fb-" + day) || "{}"); } catch (e) {}
+    var F = { busy: false, sent: !!Object.keys(saved).length };
+
+    var box = $("fbQs");
+    qs.forEach(function (item, i) {
+      var opts = item.type === "scale" ? ["1", "2", "3", "4", "5"] : item.options;
+      var picks = h("div", { class: "picks " + (item.type === "scale" ? "scale" : "choice") });
+      opts.forEach(function (o) {
+        picks.appendChild(h("label", { class: "pick" },
+          h("input", { type: "radio", name: "fb" + i, value: o, checked: saved[item.q] === o,
+            "aria-label": item.type === "scale" ? o + " of 5" : o }),
+          h("span", { text: o })));
+      });
+      box.appendChild(h("fieldset", { class: "fb-q" }, h("legend", { text: item.q }), picks,
+        item.type === "scale" ? h("p", { class: "ends", "aria-hidden": "true" }, h("span", { text: item.low || "" }), h("span", { text: item.high || "" })) : null));
     });
-    var n = $("vNote");
-    n.className = "react-note" + (V.err ? " err" : "");
-    if (V.busy) n.textContent = "Sending…";
-    else if (left > 0) n.replaceChildren(document.createTextNode(V.msg ? V.msg + " " : ""), h("span", { class: "wait", text: "You can react again in " + left + " s." }));
-    else n.textContent = V.msg;
-    if (left > 0) V.timer = setTimeout(voteTick, 1000);
-    else if (V.chosen) { V.chosen = null; V.msg = ""; V.err = false; n.textContent = ""; }
-  }
-  function vote(which) {
-    if (V.busy) return;
-    // Pressing again during the minute shakes the box, like an empty question does.
-    if (Date.now() < V.until) { var box = $("react"); box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake"); return; }
-    if (!CONFIG.API_URL) { V.msg = "Reactions aren't connected yet."; V.err = true; voteTick(); return; }
-    V.busy = true; V.msg = ""; V.err = false; voteTick();
-    send({ action: "vote", vote: which }).then(function (d) {
-      if (d.ok) { V.chosen = which; V.msg = which === "agree" ? "Counted: you agree." : "Counted: you disagree."; }
-      else if (d.error === "too_soon") { V.msg = "You already reacted in the last minute."; }
-      else if (d.error === "bad_request") { V.msg = "The questions sheet needs its latest script for reactions."; V.err = true; }
-      else if (d.error === "busy") { V.msg = "Lots of reactions at once. Try again in a few seconds."; V.err = true; }
-      else { V.msg = "Couldn't send" + (d.detail ? " (" + d.detail + ")" : d.error ? " (" + d.error + ")" : "") + ". Try again."; V.err = true; }
-      if (d.vote && d.vote.waitSeconds) V.until = Math.max(V.until, Date.now() + d.vote.waitSeconds * 1000);
-    }).catch(function () {
-      V.msg = "Couldn't reach the questions sheet. Try again."; V.err = true;
-    }).then(function () { V.busy = false; voteTick(); });
-  }
-  $("vAgree").addEventListener("click", function () { vote("agree"); });
-  $("vDisagree").addEventListener("click", function () { vote("disagree"); });
+    function label() { $("fbSend").textContent = F.busy ? "Sending…" : F.sent ? "Update feedback" : "Send feedback"; $("fbSend").disabled = F.busy; }
+    function note(t, err) { $("fbNote").textContent = t; $("fbNote").className = "fb-note" + (err ? " err" : ""); }
+    if (F.sent) note("Thanks, your feedback is saved. You can change it today.");
+    label();
+    $("fb").addEventListener("change", function () { if (F.sent) note("Tap Update feedback to save the change."); });
+
+    $("fb").addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      if (F.busy) return;
+      var answers = {}, n = 0;
+      qs.forEach(function (item, i) {
+        var c = $("fb").querySelector('input[name="fb' + i + '"]:checked');
+        if (c) { answers[item.q] = c.value; n++; }
+      });
+      if (!n) {
+        note("Tap an answer first.", true);
+        var f = $("fb"); f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake");
+        return;
+      }
+      F.busy = true; note(""); label();
+      // Sent as plain text on purpose: Google Apps Script only accepts this kind of request from another site.
+      fetch(url, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" },
+                   body: JSON.stringify({ key: KEY, talk: day, answers: answers }) })
+        .then(readJson)
+        .then(function (d) {
+          if (d.ok) { F.sent = true; remember("fb-" + day, JSON.stringify(answers)); note("Thanks, your feedback is saved. You can change it today."); }
+          else note(d.error === "busy" ? "Lots of answers at once. Try again in a few seconds." : "Couldn't save. Try again.", true);
+        })
+        .catch(function () { note("Couldn't reach the feedback sheet. Check your connection and try again.", true); })
+        .then(function () { F.busy = false; label(); });
+    });
+  })();
 
   /* ---- start ---- */
   sendLabel();
